@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fancy Task Manager v5.6 (Fix Update)</title>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+    <script src="https://apis.google.com/js/api.js"></script>
+    <style>
+        :root {
+            --primary: #6c5ce7;
+            --primary-light: #a29bfe;
+            --secondary: #00b894;
+            --bg: #dfe6e9;
+            --card-bg: #ffffff;
+            --text: #2d3436;
+            --text-light: #636e72;
+            --shadow: 0 2px 4px rgba(0, 0, 0, 0.08);
+            --shadow-hover: 0 8px 16px rgba(0,0,0,0.12);
+        }
+        body { font-family: 'Noto Sans KR', sans-serif; background-color: var(--bg); color: var(--text); margin: 0; padding: 0; height: 100vh; display: flex; flex-direction: column; overflow: hidden; font-size: 14px; }
+        header { background: white; padding: 0.8rem 1.5rem; display: flex; justify-content: space-between; align-items: center; box-shadow: var(--shadow); z-index: 10; height: 50px; }
+        header h1 { margin: 0; font-size: 1.2rem; color: var(--primary); display:flex; align-items:center; gap:10px;}
+        
+        .header-controls { display: flex; align-items: center; gap: 15px; }
+        .auth-status { font-size: 0.8rem; color: #636e72; display: flex; align-items: center; gap: 8px; }
+        .auth-btn { background: var(--primary); color: white; border: none; padding: 0.4rem 0.8rem; border-radius: 4px; cursor: pointer; font-weight: bold; }
+        
+        .view-switch button { padding: 0.4rem 0.8rem; border: none; background: transparent; cursor: pointer; font-weight: 700; color: #b2bec3; font-size: 0.9rem; border-radius: 6px; }
+        .view-switch button:hover { background: #f1f2f6; }
+        .view-switch button.active { color: var(--primary); background: #e9e6ff; }
+        
+        .option-toggle { display: flex; align-items: center; font-size: 0.85rem; color: #636e72; cursor: pointer; user-select: none; margin-right: 10px; padding: 4px 8px; border-radius: 4px; transition: background 0.2s;}
+        .option-toggle:hover { background: #f1f2f6; }
+        .option-toggle input { margin-right: 6px; cursor: pointer; accent-color: var(--primary); }
+
+        main { flex: 1; padding: 1rem; overflow: hidden; position: relative; }
+        .kanban-board { display: flex; gap: 1rem; height: 100%; }
+        .column { flex: 1; background: #f1f2f6; border-radius: 12px; padding: 0.8rem; display: flex; flex-direction: column; box-shadow: inset 0 0 10px rgba(0,0,0,0.03); }
+        .column h2 { margin-top: 0; font-size: 1rem; color: var(--text); margin-bottom: 0.8rem; padding-left: 0.6rem; border-left: 4px solid var(--primary); }
+        .task-list { flex: 1; overflow-y: auto; padding-right: 4px; min-height: 100px; }
+        .task-list::-webkit-scrollbar { width: 4px; }
+        .task-list::-webkit-scrollbar-thumb { background: #cbd5e0; border-radius: 2px; }
+        
+        .task-card { background: var(--card-bg); border-radius: 8px; padding: 0.8rem; margin-bottom: 0.6rem; box-shadow: var(--shadow); cursor: grab; transition: all 0.2s; position: relative; border: 1px solid transparent; }
+        .task-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-hover); border-color: #dcdde1; z-index: 5; }
+        .task-card.dragging { opacity: 0.4; border: 2px dashed var(--primary); background: #f8f9fa; }
+        .task-card.completed { opacity: 0.6; background: #f8f9fa; }
+        .task-card.completed .task-title { text-decoration: line-through; color: #b2bec3; }
+        
+        /* Drag Target Highlight */
+        .task-card.drag-over-target { border: 2px solid var(--primary); background: #e9e6ff; transform: scale(1.02); z-index: 10; }
+
+        .card-header { display: flex; align-items: flex-start; gap: 8px; }
+        .check-circle { min-width: 16px; height: 16px; border: 2px solid #dfe6e9; border-radius: 50%; cursor: pointer; display: flex; align-items: center; justify-content: center; color: white; font-size: 10px; margin-top: 2px; }
+        .check-circle.checked { background: var(--secondary); border-color: var(--secondary); }
+        .task-content { flex: 1; min-width: 0; }
+        .task-title { font-weight: 600; font-size: 0.95rem; margin-bottom: 0.2rem; line-height: 1.3; }
+        .task-desc { font-size: 0.8rem; color: #636e72; margin-bottom: 0.4rem; white-space: pre-line; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+        
+        .source-badge { font-size: 0.65rem; color: #a29bfe; border: 1px solid #a29bfe; padding: 1px 4px; border-radius: 4px; margin-right: 4px; display:inline-block; margin-bottom: 4px;}
+        .badge-container { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 0; }
+        .badge { font-size: 0.7rem; padding: 1px 6px; border-radius: 4px; background: #edf2f7; color: #718096; }
+        .badge.date { background: #e6fffa; color: #2c7a7b; }
+
+        /* Nested Tasks Styling */
+        .nested-tasks-area { margin-top: 0.6rem; padding-top: 0.4rem; padding-left: 0.6rem; border-top: 1px solid #f1f2f6; min-height: 5px; border-left: 2px solid #f1f2f6; }
+        .task-card .task-card { background: #f8f9fa; border: 1px solid #e1e1e1; margin-bottom: 0.4rem; padding: 0.5rem; box-shadow: none; }
+        .task-card .task-card:hover { background: white; border-color: var(--primary); }
+        
+        .fab { position: fixed; bottom: 1.5rem; right: 1.5rem; width: 50px; height: 50px; background: var(--primary); color: white; border-radius: 50%; border: none; font-size: 1.8rem; cursor: pointer; box-shadow: 0 4px 10px rgba(108, 92, 231, 0.4); z-index: 100; display: none; }
+        .modal-overlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.4); z-index: 1000; align-items: center; justify-content: center; }
+        .modal { background: white; width: 420px; padding: 1.5rem; border-radius: 12px; box-shadow: 0 10px 25px rgba(0,0,0,0.2); max-height: 90vh; overflow-y: auto; }
+        .form-group { margin-bottom: 0.8rem; }
+        .form-label { display: block; margin-bottom: 0.3rem; font-weight: 500; font-size: 0.85rem; color: #636e72; }
+        .form-control { width: 100%; padding: 0.6rem; border: 1px solid #ddd; border-radius: 6px; box-sizing: border-box; font-family: inherit;}
+        .modal-buttons { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.2rem; }
+        .btn { padding: 0.5rem 1rem; border-radius: 6px; border:none; cursor: pointer; font-weight:600;}
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-secondary { background: #f1f2f6; color: #636e72; }
+        .btn-danger { background: #ffeaa7; color: #d63031; margin-right: auto;}
+        
+        .gantt-view { display: none; background: white; border-radius: 12px; padding: 1.5rem; height: 100%; overflow: auto; }
+        .gantt-row { display: flex; align-items: center; margin-bottom: 0.8rem; padding-bottom: 0.4rem; border-bottom: 1px solid #f8f9fa; }
+        .gantt-label { width: 160px; font-size: 0.85rem; font-weight: 500; }
+        .gantt-timeline-area { flex: 1; height: 24px; background: #f1f2f6; border-radius: 12px; position: relative; overflow: hidden; }
+        .gantt-bar { position: absolute; height: 100%; background: var(--primary); border-radius: 12px; color: white; font-size: 0.7rem; display: flex; align-items: center; justify-content: center; white-space: nowrap; padding: 0 5px;}
+        
+        #loading-overlay { position: fixed; top:0; left:0; width:100%; height:100%; background: rgba(255,255,255,0.8); z-index: 2000; display: flex; justify-content: center; align-items: center; font-size: 1.5rem; color: var(--primary); display: none;}
+        #toast-box { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #333; color: white; padding: 10px 20px; border-radius: 8px; opacity: 0; transition: opacity 0.3s; z-index: 3000; pointer-events: none;}
+    </style>
+</head>
+<body>
+
+<div id="loading-overlay">처리 중...</div>
+<div id="toast-box">알림</div>
+
+<header>
+    <h1><span>✨ Task Flow</span></h1>
+    
+    <div class="header-controls">
+        <label class="option-toggle">
+            <input type="checkbox" id="show-completed-chk" onchange="toggleShowCompleted()"> 
+            완료된 일 보기
+        </label>
+
+        <div class="auth-status">
+            <button id="auth-btn" class="auth-btn" onclick="handleAuthClick()">Google 로그인</button>
+            <button id="signout-btn" class="auth-btn" onclick="handleSignoutClick()" style="display:none; background:#b2bec3;">로그아웃</button>
+        </div>
+        <div class="view-switch">
+            <button id="btn-kanban" class="active" onclick="switchView('kanban')">Board</button>
+            <button id="btn-gantt" onclick="switchView('gantt')">Gantt</button>
+        </div>
+    </div>
+</header>
+
+<main>
+    <div id="kanban-view" class="kanban-board">
+        <div class="column" id="work-col">
+            <h2>🏢 업무 (Work)</h2>
+            <div class="task-list" id="work-list" ondrop="dropOnColumn(event, 'work')" ondragover="allowDrop(event)">
+                <div style="text-align:center; padding:20px; color:#aaa;">로그인하면 모든 할 일 목록을 불러옵니다.</div>
+            </div>
+        </div>
+        <div class="column" id="personal-col">
+            <h2>🏠 개인 (Personal)</h2>
+            <div class="task-list" id="personal-list" ondrop="dropOnColumn(event, 'personal')" ondragover="allowDrop(event)"></div>
+        </div>
+    </div>
+
+    <div id="gantt-view" class="gantt-view">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
+            <h3 style="margin:0;">📅 이번 달 타임라인</h3>
+            <span style="font-size:0.8rem; color:#888;">* 오늘: <span id="today-display"></span></span>
+        </div>
+        <div id="gantt-chart"></div>
+    </div>
+</main>
+
+<button id="fab-btn" class="fab" onclick="openModal('create')">+</button>
+
+<div id="task-modal" class="modal-overlay">
+    <div class="modal">
+        <h3 id="modal-title" style="margin-top:0;">할 일 등록</h3>
+        <input type="hidden" id="task-id">
+        <input type="hidden" id="task-list-id">
+        
+        <div class="form-group">
+            <label class="form-label">제목</label>
+            <input type="text" id="input-title" class="form-control" placeholder="할 일 제목">
+        </div>
+        <div class="form-group">
+            <label class="form-label">카테고리</label>
+            <select id="input-category" class="form-control">
+                <option value="work">🏢 업무</option>
+                <option value="personal">🏠 개인</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label class="form-label">마감일</label>
+            <input type="date" id="input-end-date" class="form-control">
+        </div>
+        <div class="form-group">
+            <label class="form-label">상세 설명</label>
+            <textarea id="input-desc" class="form-control" rows="2"></textarea>
+        </div>
+        <!-- Subtask Input -->
+        <div class="form-group" style="background:#f8f9fa; padding:10px; border-radius:6px; border:1px solid #eee;">
+            <label class="form-label">하위 태스크 추가 (빠른 등록)</label>
+            <textarea id="input-subtasks" class="form-control" rows="3" placeholder="한 줄에 하나씩 입력하세요.&#13;예) 자료 조사&#13;예) 초안 작성"></textarea>
+            <div style="font-size:0.7rem; color:#888; margin-top:4px;">* 여기에 입력하면 하위 태스크가 생성됩니다.</div>
+        </div>
+        
+        <div class="modal-buttons">
+            <button type="button" class="btn btn-danger" id="btn-delete" style="display:none;" onclick="deleteTask()">삭제</button>
+            <button type="button" class="btn btn-secondary" onclick="closeModal()">취소</button>
+            <button type="button" class="btn btn-primary" onclick="saveTask()">저장</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    const CLIENT_ID = '934494043496-v0eu48krgde4l0h49l6tk5ntfb305qcs.apps.googleusercontent.com'; 
+    const API_KEY = 'AIzaSyAOpLT4Hj7jftiBnS7Q0mpN5mBcDxH5D88'; 
+
+    const DISCOVERY_DOC = 'https://www.googleapis.com/discovery/v1/apis/tasks/v1/rest';
+    const SCOPES = 'https://www.googleapis.com/auth/tasks';
+
+    let tokenClient;
+    let gapiInited = false;
+    let gisInited = false;
+    
+    let tasks = [];
+    let taskLists = [];
+    let showCompleted = false;
+
+    document.getElementById('today-display').innerText = new Date().toISOString().split('T')[0];
+
+    function showToast(msg) {
+        const box = document.getElementById('toast-box');
+        box.innerText = msg;
+        box.style.opacity = 1;
+        setTimeout(() => box.style.opacity = 0, 3000);
+    }
+
+    function determineCategory(task, listTitle) {
+        const saved = localStorage.getItem('task_cat_' + task.id);
+        if (saved) return saved;
+        const lowerTitle = listTitle.toLowerCase();
+        if (lowerTitle.includes('업무') || lowerTitle.includes('work') || lowerTitle.includes('회사')) return 'work';
+        if (lowerTitle.includes('개인') || lowerTitle.includes('personal') || lowerTitle.includes('집')) return 'personal';
+        return 'work';
+    }
+
+    function saveCategory(id, category) {
+        localStorage.setItem('task_cat_' + id, category);
+    }
+    
+    function toggleShowCompleted() {
+        showCompleted = document.getElementById('show-completed-chk').checked;
+        refresh();
+    }
+
+    /* --- Auth & Init --- */
+    function gapiLoaded() { gapi.load('client', intializeGapiClient); }
+    async function intializeGapiClient() {
+        await gapi.client.init({ apiKey: API_KEY, discoveryDocs: [DISCOVERY_DOC] });
+        gapiInited = true; maybeEnableButtons();
+    }
+    function gisLoaded() {
+        tokenClient = google.accounts.oauth2.initTokenClient({
+            client_id: CLIENT_ID, scope: SCOPES, callback: ''
+        });
+        gisInited = true; maybeEnableButtons();
+    }
+    function maybeEnableButtons() { if (gapiInited && gisInited) {} }
+
+    function handleAuthClick() {
+        tokenClient.callback = async (resp) => {
+            if (resp.error !== undefined) throw (resp);
+            document.getElementById('auth-btn').style.display = 'none';
+            document.getElementById('signout-btn').style.display = 'inline-block';
+            document.getElementById('fab-btn').style.display = 'block';
+            await fetchAllTasks();
+        };
+        if (gapi.client.getToken() === null) tokenClient.requestAccessToken({prompt: 'consent'});
+        else tokenClient.requestAccessToken({prompt: ''});
+    }
+
+    function handleSignoutClick() {
+        const token = gapi.client.getToken();
+        if (token !== null) {
+            google.accounts.oauth2.revoke(token.access_token);
+            gapi.client.setToken('');
+            document.getElementById('auth-btn').style.display = 'inline-block';
+            document.getElementById('signout-btn').style.display = 'none';
+            document.getElementById('fab-btn').style.display = 'none';
+            document.getElementById('work-list').innerHTML = '<div style="text-align:center; padding:20px; color:#aaa;">로그인해주세요.</div>';
+            document.getElementById('personal-list').innerHTML = '';
+            tasks = [];
+        }
+    }
+
+    const showLoading = (show) => document.getElementById('loading-overlay').style.display = show ? 'flex' : 'none';
+
+    async function fetchAllTasks() {
+        showLoading(true);
+        tasks = [];
+        taskLists = [];
+
+        try {
+            const listResp = await gapi.client.tasks.tasklists.list();
+            taskLists = listResp.result.items || [];
+            
+            if (taskLists.length === 0) {
+                showToast("할 일 목록이 없습니다.");
+                showLoading(false);
+                return;
+            }
+
+            const promises = taskLists.map(async (list) => {
+                const resp = await gapi.client.tasks.tasks.list({
+                    'tasklist': list.id,
+                    'showCompleted': true,
+                    'showHidden': true,
+                    'maxResults': 100
+                });
+                
+                const items = resp.result.items || [];
+                return items.map(t => ({
+                    id: t.id,
+                    title: t.title,
+                    taskListId: list.id,
+                    taskListTitle: list.title,
+                    category: determineCategory(t, list.title),
+                    startDate: t.due ? t.due.split('T')[0] : new Date().toISOString().split('T')[0],
+                    endDate: t.due ? t.due.split('T')[0] : new Date().toISOString().split('T')[0],
+                    description: t.notes || "",
+                    completed: t.status === 'completed',
+                    parentId: t.parent || null
+                }));
+            });
+
+            const results = await Promise.all(promises);
+            results.forEach(group => tasks.push(...group));
+            refresh();
+        } catch (err) {
+            console.error(err);
+            showToast("동기화 실패");
+        }
+        showLoading(false);
+    }
+
+    /* --- CRUD --- */
+    async function saveTask() {
+        const id = document.getElementById('task-id').value;
+        const listId = document.getElementById('task-list-id').value;
+        const title = document.getElementById('input-title').value;
+        const category = document.getElementById('input-category').value;
+        let endDate = document.getElementById('input-end-date').value;
+        const description = document.getElementById('input-desc').value;
+        const subtasksText = document.getElementById('input-subtasks').value; 
+
+        if(!title) { showToast("제목을 입력하세요"); return; }
+        showLoading(true);
+        closeModal();
+
+        const taskBody = {
+            title: title, notes: description,
+            due: endDate ? new Date(endDate).toISOString() : null
+        };
+
+        try {
+            let parentTaskId = id; 
+            let targetListId = listId;
+
+            if (id) {
+                // Update existing
+                if (!listId) throw new Error("List ID missing");
+                
+                // [FIXED] API Update Call needs explicit 'task' param in the options
+                taskBody.id = id; 
+                taskBody.tasklist = listId;
+                taskBody.task = id; // This was missing causing 400/404 on update
+                
+                await gapi.client.tasks.tasks.update(taskBody);
+                saveCategory(id, category);
+            } else {
+                // Create New
+                let matchedList = '@default';
+                const keyword = category === 'work' ? ['업무', 'work'] : ['개인', 'personal'];
+                const foundList = taskLists.find(l => keyword.some(k => l.title.toLowerCase().includes(k)));
+                if (foundList) matchedList = foundList.id;
+                else if (taskLists.length > 0) matchedList = taskLists[0].id;
+                
+                targetListId = matchedList; 
+                taskBody.tasklist = matchedList;
+                const resp = await gapi.client.tasks.tasks.insert(taskBody);
+                parentTaskId = resp.result.id;
+                saveCategory(parentTaskId, category);
+            }
+
+            // Create Subtasks if any
+            if(subtasksText.trim()) {
+                const lines = subtasksText.split('\n').filter(l => l.trim());
+                for (let line of lines) {
+                    await gapi.client.tasks.tasks.insert({
+                        tasklist: targetListId,
+                        parent: parentTaskId,
+                        title: line
+                    });
+                }
+            }
+            
+            await fetchAllTasks();
+            showToast("저장되었습니다.");
+        } catch(err) { console.error(err); showToast("저장 실패"); }
+        showLoading(false);
+    }
+
+    async function deleteTask() {
+        const id = document.getElementById('task-id').value;
+        const listId = document.getElementById('task-list-id').value;
+        if(confirm("정말 삭제하시겠습니까?")) {
+            showLoading(true); closeModal();
+            try {
+                await gapi.client.tasks.tasks.delete({ tasklist: listId, task: id });
+                localStorage.removeItem('task_cat_' + id);
+                await fetchAllTasks();
+                showToast("삭제되었습니다.");
+            } catch(err) { console.error(err); showToast("삭제 실패"); }
+            showLoading(false);
+        }
+    }
+
+    async function toggleComplete(id, listId) {
+        if (!listId) {
+            const t = tasks.find(x => x.id === id);
+            if(t) listId = t.taskListId; else return;
+        }
+        const task = tasks.find(t => t.id === id);
+        showLoading(true);
+        try {
+            const newStatus = task.completed ? 'needsAction' : 'completed';
+            await gapi.client.tasks.tasks.update({
+                tasklist: listId, task: id, id: id, status: newStatus
+            });
+            await fetchAllTasks();
+        } catch(err) { console.error(err); }
+        showLoading(false);
+    }
+
+    /* --- Drag & Drop: NESTING & UN-NESTING --- */
+    let draggedId = null;
+
+    function dragStart(ev, id) {
+        draggedId = id;
+        ev.dataTransfer.setData("text/plain", id);
+        ev.target.classList.add('dragging');
+        ev.stopPropagation(); 
+    }
+    
+    function allowDrop(ev) { ev.preventDefault(); }
+
+    // Case 1: Drop on Column
+    async function dropOnColumn(ev, newCategory) {
+        ev.preventDefault();
+        const id = ev.dataTransfer.getData("text/plain");
+        if(!id) return;
+        
+        const task = tasks.find(t => t.id === id);
+        if(!task) return;
+
+        document.querySelectorAll('.dragging').forEach(el => el.classList.remove('dragging'));
+        
+        const oldCategory = task.category;
+        const oldParent = task.parentId;
+        
+        task.category = newCategory;
+        task.parentId = null; // Un-nest
+        saveCategory(id, newCategory);
+        refresh(); 
+
+        try {
+            if (oldParent) {
+                 await gapi.client.tasks.tasks.move({
+                    tasklist: task.taskListId,
+                    task: id,
+                    parent: null 
+                });
+            }
+            await fetchAllTasks(); 
+        } catch(err) {
+            console.error(err);
+            showToast("이동 실패 (되돌립니다)");
+            task.category = oldCategory;
+            task.parentId = oldParent;
+            refresh();
+        }
+    }
+
+    // Case 2: Drop on Task (Nest)
+    async function dropOnTask(ev, targetParentId) {
+        ev.preventDefault();
+        ev.stopPropagation(); 
+
+        const id = draggedId;
+        if (!id || id === targetParentId) return;
+
+        const task = tasks.find(t => t.id === id);
+        const newParent = tasks.find(t => t.id === targetParentId);
+        
+        if(!task || !newParent) return;
+        if(task.taskListId !== newParent.taskListId) {
+            showToast("다른 리스트의 작업으로는 이동할 수 없습니다.");
+            return;
+        }
+
+        document.querySelectorAll('.dragging').forEach(el => el.classList.remove('dragging'));
+        document.querySelectorAll('.drag-over-target').forEach(el => el.classList.remove('drag-over-target'));
+
+        const oldParent = task.parentId;
+        task.parentId = targetParentId; // Nest
+        refresh();
+
+        try {
+            await gapi.client.tasks.tasks.move({
+                tasklist: task.taskListId,
+                task: id,
+                parent: targetParentId
+            });
+            await fetchAllTasks();
+        } catch(err) {
+            console.error(err);
+            showToast("서브태스크 이동 실패");
+            task.parentId = oldParent;
+            refresh();
+        }
+    }
+
+    function dragOverTask(ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        ev.currentTarget.classList.add('drag-over-target');
+    }
+    
+    function dragLeaveTask(ev) {
+        ev.currentTarget.classList.remove('drag-over-target');
+    }
+
+    /* --- Rendering --- */
+    function renderKanban() {
+        const workList = document.getElementById('work-list');
+        const personalList = document.getElementById('personal-list');
+        workList.innerHTML = ''; personalList.innerHTML = '';
+        if(tasks.length === 0) return;
+
+        tasks.filter(t => !t.parentId).forEach(task => {
+            if (!showCompleted && task.completed) return;
+            const card = createCardElement(task);
+            if(task.category === 'work') workList.appendChild(card);
+            else personalList.appendChild(card);
+        });
+    }
+
+    function createCardElement(task) {
+        const el = document.createElement('div');
+        el.className = `task-card ${task.completed ? 'completed' : ''}`;
+        el.draggable = true;
+        el.id = `task-${task.id}`;
+        
+        el.ondragstart = (e) => dragStart(e, task.id);
+        
+        el.ondrop = (e) => dropOnTask(e, task.id);
+        el.ondragover = (e) => dragOverTask(e);
+        el.ondragleave = (e) => dragLeaveTask(e);
+
+        const descHtml = task.description ? `<div class="task-desc">${task.description}</div>` : '';
+        const sourceHtml = `<span class="source-badge">${task.taskListTitle}</span>`;
+
+        el.innerHTML = `
+            <div class="card-header">
+                <div class="check-circle ${task.completed ? 'checked' : ''}" onclick="toggleComplete('${task.id}', '${task.taskListId}'); event.stopPropagation();">
+                    ${task.completed ? '✔' : ''}
+                </div>
+                <div class="task-content" onclick="openModal('edit', '${task.id}'); event.stopPropagation();">
+                    <div class="task-title">${sourceHtml} ${task.title}</div>
+                    ${descHtml}
+                    <div class="badge-container"><span class="badge date">📅 ${task.endDate}</span></div>
+                </div>
+            </div>
+            <div class="nested-tasks-area" id="children-${task.id}"></div>
+        `;
+
+        const children = tasks.filter(t => t.parentId === task.id);
+        const childrenContainer = el.querySelector(`#children-${task.id}`);
+        const visibleChildren = children.filter(c => showCompleted || !c.completed);
+        
+        if (visibleChildren.length === 0) childrenContainer.style.display = 'none';
+        else visibleChildren.forEach(child => childrenContainer.appendChild(createCardElement(child)));
+        
+        return el;
+    }
+
+    function renderGantt() {
+        const container = document.getElementById('gantt-chart');
+        container.innerHTML = '';
+        const today = new Date();
+        const daysInMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
+
+        const sortedTasks = tasks.filter(t => !t.parentId).sort((a,b) => a.endDate.localeCompare(b.endDate));
+        
+        sortedTasks.forEach(task => {
+            if (!showCompleted && task.completed) return;
+            const endDay = new Date(task.endDate).getDate();
+            const left = ((endDay - 1) / daysInMonth) * 100;
+            const width = (1 / daysInMonth) * 100;
+            const color = task.category === 'personal' ? '#00b894' : '#6c5ce7';
+
+            const row = document.createElement('div');
+            row.className = 'gantt-row';
+            row.innerHTML = `
+                <div class="gantt-label">${task.title}</div>
+                <div class="gantt-timeline-area">
+                    <div class="gantt-bar" style="left:${left}%; width:${Math.max(width, 5)}%; background-color:${color};">
+                        ${task.endDate.slice(5)}
+                    </div>
+                </div>
+            `;
+            container.appendChild(row);
+        });
+    }
+
+    function refresh() { renderKanban(); renderGantt(); }
+    
+    const modal = document.getElementById('task-modal');
+    function openModal(mode, id) {
+        modal.style.display = 'flex';
+        const deleteBtn = document.getElementById('btn-delete');
+        if(mode === 'edit') {
+            const task = tasks.find(t => t.id === id);
+            document.getElementById('modal-title').innerText = "할 일 수정";
+            document.getElementById('task-id').value = task.id;
+            document.getElementById('task-list-id').value = task.taskListId; 
+            document.getElementById('input-title').value = task.title;
+            document.getElementById('input-category').value = task.category || 'work';
+            document.getElementById('input-end-date').value = task.endDate;
+            document.getElementById('input-desc').value = task.description || "";
+            document.getElementById('input-subtasks').value = ""; // Clear for new
+            deleteBtn.style.display = 'block';
+        } else {
+            document.getElementById('modal-title').innerText = "새 할 일 등록";
+            document.getElementById('task-id').value = '';
+            document.getElementById('task-list-id').value = '';
+            document.getElementById('input-title').value = '';
+            document.getElementById('input-category').value = 'work';
+            document.getElementById('input-desc').value = '';
+            document.getElementById('input-subtasks').value = '';
+            document.getElementById('input-end-date').value = new Date().toISOString().split('T')[0];
+            deleteBtn.style.display = 'none';
+        }
+    }
+    function closeModal() { modal.style.display = 'none'; }
+    window.onclick = (e) => { if(e.target == modal) closeModal(); };
+    function switchView(view) {
+        document.getElementById('kanban-view').style.display = view === 'kanban' ? 'flex' : 'none';
+        document.getElementById('gantt-view').style.display = view === 'gantt' ? 'block' : 'none';
+        if(view === 'gantt') renderGantt();
+    }
+    
+    document.write('<script src="https://accounts.google.com/gsi/client" onload="gisLoaded()"><\/script>');
+    document.write('<script src="https://apis.google.com/js/api.js" onload="gapiLoaded()"><\/script>');
+</script>
+</body>
+</html>
